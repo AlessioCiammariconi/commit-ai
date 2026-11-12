@@ -1,8 +1,8 @@
 # commit-ai
 
-AI-powered git commit message generator. Reads your staged diff, generates 3 commit options in [Conventional Commits](https://www.conventionalcommits.org/) format, and lets you pick one — all in under 3 seconds.
+AI-powered git commit message generator. Reads your staged diff, generates 3 commit options in [Conventional Commits](https://www.conventionalcommits.org/) format, and lets you pick one.
 
-Powered by [Groq](https://groq.com) (GPT-OSS 120B). **Free tier — no credit card required.** Groq free plan includes 1,000 requests/day and 30 requests/minute per API key.
+Powered by [Groq](https://groq.com) (GPT-OSS 120B). Groq has a free tier that needs no credit card; see [Groq's rate limits](https://console.groq.com/docs/rate-limits) for the current quotas.
 
 ```
 $ commit-ai
@@ -24,11 +24,17 @@ Pick a commit message:
 
 ## Install
 
+commit-ai is not on npm yet. Install it from source:
+
 ```bash
-npm install -g @alessiociammariconi/commit-ai
+git clone https://github.com/AlessioCiammariconi/commit-ai.git
+cd commit-ai
+npm install
+npm run build
+npm link
 ```
 
-Requires Node.js 18+.
+`npm link` makes the `commit-ai` command available everywhere. Requires Node.js 18+ and git.
 
 ---
 
@@ -71,9 +77,9 @@ GROQ_API_KEY=gsk_... commit-ai
 
 ## How it works
 
-1. Runs `git diff --staged` to get your staged changes
+1. Runs `git diff --staged` to get your staged changes, leaving out files that usually hold credentials
 2. Sends the diff to Groq (GPT-OSS 120B) with a Conventional Commits prompt
-3. Parses the 3 returned options
+3. Parses and sanitizes the 3 returned options
 4. You pick one → `git commit -m` executes
 
 The diff is truncated at 15,000 characters before being sent to avoid hitting context limits on large refactors.
@@ -82,11 +88,23 @@ The diff is truncated at 15,000 characters before being sent to avoid hitting co
 
 ## Security
 
-- **API key** is stored in `~/.config/commit-ai/config.json` with `600` permissions (Unix) — only your user can read it
-- **Your diff is sent to Groq servers** — do not use on proprietary or sensitive codebases without reviewing [Groq's data policy](https://groq.com/privacy-policy/)
-- **Secret detection** — if your diff contains patterns like API keys, passwords, PEM blocks, or tokens, commit-ai warns you before sending and asks for confirmation. Detection is heuristic — not foolproof. Avoid `git add .` blindly; always add specific files
-- **commit-ai stores nothing** — your diff is sent to Groq and immediately discarded. No logs, no local cache, no database
-- **No command injection** — commit messages are passed to git as separate arguments, never interpolated into a shell string
+- **Your diff is sent to Groq servers.** Do not use commit-ai on proprietary or sensitive codebases without reviewing [Groq's data policy](https://groq.com/privacy-policy/). What Groq does with the request is governed by that policy, not by this tool.
+- **Credential files never leave your machine.** Staged files named like `.env`, `.env.*` (except `.env.example` and similar templates), `*.pem`, `*.key`, `*.p12`, `id_rsa`, `.npmrc` or `credentials.json` are removed from the diff before it is sent, and commit-ai tells you which ones it skipped.
+- **Secret detection.** If the rest of the diff contains patterns like API keys, passwords, PEM blocks, tokens or `user:password@` URLs, commit-ai warns you and asks for confirmation before sending. Detection is heuristic, not foolproof: prefer `git add <files>` over `git add .`.
+- **API key storage.** The key is read from `GROQ_API_KEY` or from `~/.config/commit-ai/config.json`, written with `600` permissions on Unix. On Windows file permissions are not enforced. The key is never printed.
+- **No local traces.** commit-ai keeps no log, cache or database of your diffs.
+- **No shell.** git is started directly with an argument array, so nothing in a file name or commit message can run as a command.
+- **Untrusted model output.** Generated messages are reduced to a single line and stripped of control characters before they reach your terminal or git history.
+
+---
+
+## Development
+
+```bash
+npm test          # unit tests + integration tests against a temporary git repository
+npm run typecheck
+npm run build
+```
 
 ---
 

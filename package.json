@@ -9,9 +9,18 @@
   "scripts": {
     "build": "tsup",
     "dev": "tsup --watch",
-    "prepublishOnly": "npm run build"
+    "prepublishOnly": "npm run build",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
   },
-  "keywords": ["git", "commit", "ai", "cli", "conventional-commits", "groq"],
+  "keywords": [
+    "git",
+    "commit",
+    "ai",
+    "cli",
+    "conventional-commits",
+    "groq"
+  ],
   "author": "Alessio Ciammariconi",
   "license": "MIT",
   "engines": {
@@ -34,12 +43,12 @@
   ],
   "dependencies": {
     "@clack/prompts": "^1.5.1",
-    "groq-sdk": "^1.2.1",
-    "simple-git": "^3.36.0"
+    "groq-sdk": "^1.2.1"
   },
   "devDependencies": {
     "@types/node": "^25.9.3",
     "tsup": "^8.5.1",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.0"
   }
 }

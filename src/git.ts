@@ -1,39 +1,35 @@
-import simpleGit from "simple-git";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { isSensitiveFile, truncateDiff } from "./safety.js";
 
-const git = simpleGit();
+const run = promisify(execFile);
 
-// Pattern ad alta confidenza — matchano valori, non nomi di variabili
-// Evita falsi positivi su codice che "parla di" chiavi senza contenerle
-const SECRET_PATTERNS = [
-  /-----BEGIN .* PRIVATE KEY-----/,          // PEM blocks
-  /ghp_[A-Za-z0-9]{36}/,                     // GitHub PAT
-  /github_pat_[A-Za-z0-9_]{82}/,             // GitHub fine-grained token
-  /sk-[A-Za-z0-9]{32,}/,                     // OpenAI key
-  /gsk_[A-Za-z0-9]{40,}/,                    // Groq key
-  /AKIA[0-9A-Z]{16}/,                        // AWS access key
-  // Generici: assegnamento con valore plausibile (8+ caratteri), quote opzionali
-  // Cattura anche file .env tipo: API_KEY=sk123abc
-  /(?:api[_-]?key|secret|password|token)\s*[:=]\s*['"]?[^\s'"]{8,}/i,
-];
-
-// Limite in caratteri UTF-16 (diff.length) — rinominato per chiarezza
-const MAX_DIFF_CHARS = 15_000;
-
-export async function getStagedDiff(): Promise<{ diff: string; truncated: boolean }> {
-  const raw = await git.diff(["--staged"]);
-  if (raw.length > MAX_DIFF_CHARS) {
-    // Tronca all'ultimo newline per non spezzare righe a metà
-    const cut = raw.lastIndexOf("\n", MAX_DIFF_CHARS);
-    const diff = raw.slice(0, cut > 0 ? cut : MAX_DIFF_CHARS) + "\n\n[...diff truncated for AI processing...]";
-    return { diff, truncated: true };
-  }
-  return { diff: raw, truncated: false };
+// git is started directly with an argument array, never through a shell:
+// nothing inside a file name or a commit message can be interpreted as a command.
+async function git(args: string[], cwd: string): Promise<string> {
+  const { stdout } = await run("git", args, { cwd, maxBuffer: 64 * 1024 * 1024 });
+  return stdout;
 }
 
-export async function commitWithMessage(message: string): Promise<void> {
-  await git.commit(message);
+export interface StagedDiff {
+  diff: string;
+  truncated: boolean;
+  /** Staged files left out of the diff because they usually hold credentials. */
+  excluded: string[];
 }
 
-export function containsSecrets(diff: string): boolean {
-  return SECRET_PATTERNS.some((pattern) => pattern.test(diff));
+export async function getStagedDiff(cwd = process.cwd()): Promise<StagedDiff> {
+  const names = await git(["diff", "--staged", "--name-only", "-z"], cwd);
+  const excluded = names.split("\0").filter(Boolean).filter(isSensitiveFile);
+
+  // ":(top)" selects the whole repository from any subfolder; each sensitive file is then
+  // removed by its exact path ("literal": no glob characters are interpreted).
+  const pathspecs = [":(top)", ...excluded.map((file) => `:(exclude,top,literal)${file}`)];
+  const raw = await git(["diff", "--staged", "--", ...pathspecs], cwd);
+
+  return { ...truncateDiff(raw), excluded };
+}
+
+export async function commitWithMessage(message: string, cwd = process.cwd()): Promise<void> {
+  await git(["commit", "-m", message], cwd);
 }

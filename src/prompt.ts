@@ -2,7 +2,7 @@ import * as p from "@clack/prompts";
 import { GROQ_KEY_PATTERN } from "./config.js";
 
 export async function askForApiKey(): Promise<string> {
-  // Niente p.intro() qui — già chiamato in index.ts
+  // No p.intro() here: index.ts already printed it
   p.note(
     "Get your free API key at https://console.groq.com\nNo credit card required.",
     "Groq API Key"
@@ -11,7 +11,7 @@ export async function askForApiKey(): Promise<string> {
   const key = await p.password({
     message: "Paste your GROQ_API_KEY:",
     validate: (v) => {
-      // Stesso pattern di config.ts — unica fonte di verità
+      // Same pattern as config.ts
       if (!v || !GROQ_KEY_PATTERN.test(v.trim()))
         return "Invalid Groq API key (expected format: gsk_...)";
     },
@@ -28,8 +28,8 @@ export async function askForApiKey(): Promise<string> {
 export async function selectCommitMessage(
   messages: string[]
 ): Promise<string | null> {
-  // Valori numerici come stringa — evita collisioni con messaggi che potrebbero
-  // contenere le parole "edit" o "cancel"
+  // Options are keyed by index, not by text, so a generated message
+  // can never collide with the "edit" and "cancel" values
   const options = messages.map((msg, i) => ({
     value: String(i),
     label: `${i + 1}. ${msg}`,
@@ -47,7 +47,6 @@ export async function selectCommitMessage(
   if (p.isCancel(result) || result === "cancel") return null;
   if (result === "edit") return await editMessage(messages[0]);
 
-  // Risolve l'indice al messaggio corrispondente
   const idx = parseInt(result as string, 10);
   return messages[idx] ?? null;
 }
